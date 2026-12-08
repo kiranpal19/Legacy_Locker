@@ -101,7 +101,7 @@ router.get('/:id', verifyToken, async (req, res) => {
   }
 });
 
-// DELETE /api/memories/:id — delete a memory
+// DELETE /api/memories/:id — delete a memory and its Cloudinary file
 router.delete('/:id', verifyToken, async (req, res) => {
   try {
     const memory = await Memory.findOneAndDelete({
@@ -109,6 +109,22 @@ router.delete('/:id', verifyToken, async (req, res) => {
       userId: req.user.userId,
     });
     if (!memory) return res.status(404).json({ message: 'Memory not found' });
+
+    // Delete file from Cloudinary if one exists
+    if (memory.fileUrl) {
+      try {
+        // Extract public_id from the Cloudinary URL
+        const urlParts  = memory.fileUrl.split('/');
+        const fileName  = urlParts[urlParts.length - 1].split('.')[0];
+        const folder    = urlParts[urlParts.length - 2];
+        const publicId  = `${folder}/${fileName}`;
+        const resType   = (memory.type === 'video' || memory.type === 'voice') ? 'video' : 'image';
+        await cloudinary.uploader.destroy(publicId, { resource_type: resType });
+      } catch (cdnErr) {
+        console.warn('Cloudinary delete failed (file may already be gone):', cdnErr.message);
+      }
+    }
+
     res.json({ message: 'Memory deleted' });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

@@ -1,7 +1,9 @@
 const dotenv = require('dotenv');
 dotenv.config();
 
-console.log("MONGO_URI =", process.env.MONGO_URI);
+if (process.env.NODE_ENV !== 'production') {
+  console.log("MONGO_URI =", process.env.MONGO_URI ? '[set]' : '[not set]');
+}
 console.log("NODE VERSION =", process.version);
 
 const express    = require('express');
@@ -11,6 +13,9 @@ const helmet     = require('helmet');
 const rateLimit  = require('express-rate-limit');
 
 const app = express();
+
+// Trust first proxy (Render/Vercel) so express-rate-limit reads real client IP
+app.set('trust proxy', 1);
 
 // ── Security headers ──────────────────────────────────────────
 app.use(helmet());

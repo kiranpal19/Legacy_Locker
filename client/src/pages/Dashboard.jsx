@@ -1,291 +1,347 @@
 import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { getMemories, getNominees, getStatus, deleteMemory } from '../api';
-import { useNavigate } from 'react-router-dom';
+import { getMemories, getNominees, deleteMemory } from '../api';
 
-/* ── Skeleton card ─────────────────────────────────────────── */
+/* ── Sidebar ────────────────────────────────────────────────── */
+function Sidebar({ onClose }) {
+  const navigate   = useNavigate();
+  const location   = useLocation();
+  const { logout, user } = useAuth();
+  const { theme, toggle } = useTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = [
+    { icon: '🏠', label: 'Dashboard',   path: '/dashboard' },
+    { icon: '➕', label: 'New Memory',  path: '/upload' },
+    { icon: '👥', label: 'Nominees',    path: '/nominees' },
+    { icon: '🏦', label: 'Insurance',   path: '/insurance' },
+  ];
+
+  const initial = (user?.name || user?.phone || '?')[0].toUpperCase();
+
+  return (
+    <aside className="sidebar">
+      {/* Logo */}
+      <div style={logoWrap}>
+        <span style={logoIcon}>🔐</span>
+        <span style={logoText}>Legacy Locker</span>
+      </div>
+
+      <div className="sidebar-content">
+        {/* Nav */}
+        <nav style={{ marginBottom: 'auto' }}>
+          <div style={navSection}>MENU</div>
+          {navItems.map(item => (
+            <button
+              key={item.path}
+              className={`nav-item${location.pathname === item.path ? ' active' : ''}`}
+              onClick={() => navigate(item.path)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Bottom */}
+        <div style={{ paddingBottom: '16px', borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: '16px', marginTop: '24px' }}>
+          {/* Theme toggle */}
+          <button className="nav-item" onClick={toggle} style={{ marginBottom: '4px' }}>
+            <span className="nav-icon">{theme === 'dark' ? '☀️' : '🌙'}</span>
+            {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </button>
+
+          {/* User */}
+          <div style={userRow}>
+            <div style={avatar}>{initial}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={userName}>{user?.name || 'User'}</div>
+              <div style={userPhone}>{user?.phone}</div>
+            </div>
+            <button onClick={logout} style={logoutBtn} title="Logout">⎋</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* ── Skeleton ─────────────────────────────────────────────── */
 function SkeletonCard() {
   return (
-    <div className="card" style={{ padding: '20px' }}>
-      <div className="skeleton" style={{ width: '36px', height: '36px', borderRadius: '8px', marginBottom: '12px' }} />
-      <div className="skeleton" style={{ width: '80%', height: '14px', marginBottom: '8px' }} />
-      <div className="skeleton" style={{ width: '55%', height: '11px', marginBottom: '8px' }} />
-      <div className="skeleton" style={{ width: '65%', height: '11px' }} />
+    <div className="card" style={{ padding: '24px' }}>
+      <div className="skeleton" style={{ width: '44px', height: '44px', borderRadius: '12px', marginBottom: '16px' }} />
+      <div className="skeleton" style={{ width: '75%', height: '15px', marginBottom: '10px' }} />
+      <div className="skeleton" style={{ width: '50%', height: '12px', marginBottom: '8px' }} />
+      <div className="skeleton" style={{ width: '60%', height: '12px' }} />
     </div>
   );
 }
 
-/* ── Delete confirmation modal ─────────────────────────────── */
+/* ── Delete modal ─────────────────────────────────────────── */
 function DeleteModal({ title, onConfirm, onCancel }) {
   return (
-    <div style={overlay} onClick={onCancel}>
-      <div className="modal-enter" style={modalBox} onClick={e => e.stopPropagation()}>
-        <div style={{ fontSize: '36px', marginBottom: '12px' }}>🗑️</div>
-        <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '20px', marginBottom: '8px', color: 'var(--brand-dark)' }}>Delete Memory?</h3>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.6 }}>
-          "<strong>{title}</strong>" will be permanently deleted. This cannot be undone.
+    <div className="overlay" onClick={onCancel}>
+      <div className="card modal-enter" style={modalBox} onClick={e => e.stopPropagation()}>
+        <div style={{ fontSize: '44px', marginBottom: '16px' }}>🗑️</div>
+        <h3 style={{ fontSize: '20px', marginBottom: '10px' }}>Delete Memory?</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '28px', lineHeight: 1.6 }}>
+          "<strong>{title}</strong>" will be permanently deleted and cannot be recovered.
         </p>
         <div style={{ display: 'flex', gap: '10px' }}>
           <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onCancel}>Cancel</button>
-          <button className="btn btn-primary" style={{ flex: 1, background: 'var(--danger)' }} onClick={onConfirm}>Yes, Delete</button>
+          <button className="btn btn-primary" style={{ flex: 1, background: 'var(--danger)' }} onClick={onConfirm}>Delete</button>
         </div>
       </div>
     </div>
   );
 }
 
-/* ── Memory preview modal ──────────────────────────────────── */
+/* ── Preview modal ────────────────────────────────────────── */
 function PreviewModal({ memory, onClose }) {
   if (!memory) return null;
   const icons = { video: '🎥', letter: '✉️', voice: '🎙️', photo: '🖼️' };
   return (
-    <div style={overlay} onClick={onClose}>
-      <div className="modal-enter" style={{ ...modalBox, maxWidth: '540px', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '18px' }}>
+    <div className="overlay" onClick={onClose}>
+      <div className="card modal-enter" style={{ ...modalBox, maxWidth: '540px', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
           <div>
-            <span style={{ fontSize: '30px' }}>{icons[memory.type]}</span>
-            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '19px', margin: '6px 0 6px', color: 'var(--brand-dark)' }}>{memory.title}</h3>
-            <span style={badge}>{memory.triggerType.replace(/_/g, ' ')}</span>
+            <span style={{ fontSize: '32px' }}>{icons[memory.type]}</span>
+            <h3 style={{ fontSize: '20px', margin: '8px 0 6px' }}>{memory.title}</h3>
+            <span className="badge badge-gold">{memory.triggerType.replace(/_/g, ' ')}</span>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--text-muted)' }}>✕</button>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--text-muted)', lineHeight: 1 }}>✕</button>
         </div>
         {memory.type === 'letter' && memory.textContent && (
-          <div style={letterBox}><p style={{ whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: 1.8, color: 'var(--text)' }}>{memory.textContent}</p></div>
+          <div style={letterBox}><p style={{ whiteSpace: 'pre-wrap', fontSize: '14px', lineHeight: 1.8 }}>{memory.textContent}</p></div>
         )}
         {memory.type === 'photo' && memory.fileUrl && (
-          <img src={memory.fileUrl} alt={memory.title} style={{ width: '100%', borderRadius: 'var(--radius-md)', maxHeight: '300px', objectFit: 'cover', marginBottom: '14px' }} />
+          <img src={memory.fileUrl} alt={memory.title} style={{ width: '100%', borderRadius: 'var(--radius-md)', maxHeight: '280px', objectFit: 'cover', marginBottom: '16px' }} />
         )}
         {memory.type === 'video' && memory.fileUrl && (
-          <video controls style={{ width: '100%', borderRadius: 'var(--radius-md)', marginBottom: '14px' }}><source src={memory.fileUrl} /></video>
+          <video controls style={{ width: '100%', borderRadius: 'var(--radius-md)', marginBottom: '16px' }}><source src={memory.fileUrl} /></video>
         )}
         {memory.type === 'voice' && memory.fileUrl && (
-          <audio controls style={{ width: '100%', marginBottom: '14px' }}><source src={memory.fileUrl} /></audio>
+          <audio controls style={{ width: '100%', marginBottom: '16px' }}><source src={memory.fileUrl} /></audio>
         )}
         {!memory.textContent && !memory.fileUrl && (
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '14px' }}>No content preview available.</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '16px' }}>No preview available.</p>
         )}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <span style={metaChip}>{memory.isDelivered ? '✅ Delivered' : '🔒 Sealed'}</span>
-          {memory.triggerDate && <span style={metaChip}>📅 {new Date(memory.triggerDate).toLocaleDateString()}</span>}
+          <span className="badge badge-muted">{memory.isDelivered ? '✅ Delivered' : '🔒 Sealed'}</span>
+          {memory.triggerDate && <span className="badge badge-muted">📅 {new Date(memory.triggerDate).toLocaleDateString()}</span>}
+          {memory.nomineeId && <span className="badge badge-muted">👤 {memory.nomineeId.name}</span>}
         </div>
       </div>
     </div>
   );
 }
 
-/* ── Animated stat card ────────────────────────────────────── */
-function StatCard({ icon, num, label, onClick, delay }) {
+/* ── Memory Card ──────────────────────────────────────────── */
+function MemoryCard({ memory, onPreview, onDelete, index }) {
+  const icons  = { video: '🎥', letter: '✉️', voice: '🎙️', photo: '🖼️' };
+  const colors = { video: '#4a90d9', letter: '#c9a84c', voice: '#7c5cbf', photo: '#2e9e6b' };
+
   return (
     <div
-      className={`card page-enter stagger-${delay}`}
-      style={{ ...statCard, cursor: onClick ? 'pointer' : 'default' }}
-      onClick={onClick}
+      className={`card card-hover page-enter stagger-${Math.min(index + 1, 5)}`}
+      style={memCard}
+      onClick={() => onPreview(memory)}
     >
-      <div style={{ fontSize: '22px', marginBottom: '6px' }}>{icon}</div>
-      <div className="count-enter" style={statNum}>{num}</div>
-      <div style={statLabel}>{label}</div>
+      {/* Icon */}
+      <div style={{ ...memIconWrap, background: colors[memory.type] + '18', borderColor: colors[memory.type] + '30' }}>
+        <span style={{ fontSize: '22px' }}>{icons[memory.type]}</span>
+      </div>
+
+      {/* Content */}
+      <div style={{ flex: 1 }}>
+        <h4 style={memTitle}>{memory.title}</h4>
+        {memory.type === 'letter' && memory.textContent && (
+          <p style={memSnippet}>{memory.textContent.slice(0, 70)}{memory.textContent.length > 70 ? '…' : ''}</p>
+        )}
+        <span className="badge badge-gold" style={{ marginTop: '8px', fontSize: '10px' }}>
+          {memory.triggerType.replace(/_/g, ' ')}
+        </span>
+      </div>
+
+      {/* Footer */}
+      <div style={memFooter}>
+        <span style={{ fontSize: '11px', color: memory.isDelivered ? 'var(--success)' : 'var(--text-light)', fontWeight: 500 }}>
+          {memory.isDelivered ? '✅ Delivered' : '🔒 Sealed'}
+        </span>
+        <button className="btn btn-danger"
+          onClick={e => { e.stopPropagation(); onDelete(memory); }}>
+          Delete
+        </button>
+      </div>
     </div>
   );
 }
 
-/* ── Dashboard ─────────────────────────────────────────────── */
+/* ── Stat card ────────────────────────────────────────────── */
+function StatCard({ icon, value, label, sub, delay }) {
+  return (
+    <div className={`card page-enter stagger-${delay}`} style={statCard}>
+      <div style={statIcon}>{icon}</div>
+      <div style={statValue}>{value}</div>
+      <div style={statLabel}>{label}</div>
+      {sub && <div style={statSub}>{sub}</div>}
+    </div>
+  );
+}
+
+/* ── Dashboard ────────────────────────────────────────────── */
 export default function Dashboard() {
-  const { user, logout }  = useAuth();
-  const { theme, toggle } = useTheme();
   const navigate = useNavigate();
+  const { user }  = useAuth();
 
-  const [memories,  setMemories]  = useState([]);
-  const [nominees,  setNominees]  = useState([]);
-  const [insurance, setInsurance] = useState(null);
-  const [loading,   setLoading]   = useState(true);
-  const [error,     setError]     = useState('');
-  const [toDelete,  setToDelete]  = useState(null);
-  const [preview,   setPreview]   = useState(null);
-  const [navOpen,   setNavOpen]   = useState(false);
-
-  // Search & filter state
-  const [search,       setSearch]       = useState('');
+  const [memories, setMemories] = useState([]);
+  const [nominees, setNominees] = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState('');
+  const [toDelete, setToDelete] = useState(null);
+  const [preview,  setPreview]  = useState(null);
+  const [search,   setSearch]   = useState('');
   const [typeFilter,   setTypeFilter]   = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [mobileNav, setMobileNav] = useState(false);
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   useEffect(() => {
     Promise.all([
       getMemories().then(r => setMemories(r.data)),
       getNominees().then(r => setNominees(r.data)),
-      getStatus().then(r => setInsurance(r.data)),
     ])
-      .catch(() => setError('Some data failed to load. Please refresh.'))
+      .catch(() => setError('Failed to load data. Please refresh.'))
       .finally(() => setLoading(false));
   }, []);
 
   const confirmDelete = async () => {
     if (!toDelete) return;
     try {
-      await deleteMemory(toDelete.id);
-      setMemories(prev => prev.filter(m => m._id !== toDelete.id));
-    } catch { setError('Failed to delete. Please try again.'); }
-    finally  { setToDelete(null); }
+      await deleteMemory(toDelete._id);
+      setMemories(p => p.filter(m => m._id !== toDelete._id));
+    } catch { setError('Delete failed. Try again.'); }
+    finally { setToDelete(null); }
   };
 
-  // Filter memories
   const filtered = memories.filter(m => {
     if (search && !m.title.toLowerCase().includes(search.toLowerCase())) return false;
     if (typeFilter   !== 'all' && m.type       !== typeFilter)   return false;
-    if (statusFilter === 'sealed'    && m.isDelivered)  return false;
+    if (statusFilter === 'sealed'    &&  m.isDelivered) return false;
     if (statusFilter === 'delivered' && !m.isDelivered) return false;
     return true;
   });
 
-  const TYPE_FILTERS   = [
-    { v: 'all', label: 'All' }, { v: 'letter', label: '✉️ Letters' },
-    { v: 'video', label: '🎥 Videos' }, { v: 'voice', label: '🎙️ Voice' },
-    { v: 'photo', label: '🖼️ Photos' },
-  ];
-  const STATUS_FILTERS = [
-    { v: 'all', label: 'All' }, { v: 'sealed', label: '🔒 Sealed' }, { v: 'delivered', label: '✅ Delivered' },
-  ];
+  const delivered = memories.filter(m => m.isDelivered).length;
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', transition: 'background 0.3s' }}>
+    <div className="app-layout">
+      <Sidebar />
 
-      {/* ── Sticky Navbar ── */}
-      <nav style={nav}>
-        <span style={navLogo}>🔐 Legacy Locker</span>
-        <div style={navRight} className="hide-mobile">
-          <span style={navUser}>{user?.name || user?.phone}</span>
-          <button className="btn btn-ghost" style={navBtn} onClick={() => navigate('/insurance')}>🏦 Insurance</button>
-          <button className="btn btn-ghost" style={navBtn} onClick={() => navigate('/nominees')}>👥 Nominees</button>
-          <button className="btn btn-primary" style={navBtn} onClick={() => navigate('/upload')}>+ Add Memory</button>
-          {/* Dark mode toggle */}
-          <button className="btn btn-icon" style={{ fontSize: '16px' }} onClick={toggle} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-            {theme === 'dark' ? '☀️' : '🌙'}
-          </button>
-          <button className="btn btn-ghost" style={navBtn} onClick={logout}>Logout</button>
-        </div>
-        <div className="hide-desktop" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button className="btn btn-icon" style={{ fontSize: '15px' }} onClick={toggle}>
-            {theme === 'dark' ? '☀️' : '🌙'}
-          </button>
-          <button style={hamburger} onClick={() => setNavOpen(o => !o)}>{navOpen ? '✕' : '☰'}</button>
-        </div>
-      </nav>
-
-      {navOpen && (
-        <div className="fade-enter" style={mobileDrawer}>
-          <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{user?.name || user?.phone}</span>
-          <button className="btn btn-ghost" style={{ width: '100%' }} onClick={() => { navigate('/insurance'); setNavOpen(false); }}>🏦 Insurance</button>
-          <button className="btn btn-ghost" style={{ width: '100%' }} onClick={() => { navigate('/nominees'); setNavOpen(false); }}>👥 Nominees</button>
-          <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => { navigate('/upload'); setNavOpen(false); }}>+ Add Memory</button>
-          <button className="btn btn-ghost" style={{ width: '100%' }} onClick={logout}>Logout</button>
-        </div>
-      )}
-
-      <div style={content}>
-
-        {error && (
-          <div className="fade-enter" style={errorBanner}>
-            ⚠️ {error}
-            <button onClick={() => setError('')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: '16px' }}>✕</button>
-          </div>
-        )}
-
-        {/* ── Stats ── */}
-        <div style={statsRow}>
-          <StatCard delay={1} icon="📦" num={loading ? '—' : memories.length}  label="Memories"  />
-          <StatCard delay={2} icon="👥" num={loading ? '—' : nominees.length}  label="Nominees"  onClick={() => navigate('/nominees')} />
-          <StatCard delay={3} icon="🏦" num={loading ? '—' : (insurance?.linked ? '✓' : '✗')} label="Insurance" onClick={() => navigate('/insurance')} />
-          <StatCard delay={4} icon="✅" num={loading ? '—' : memories.filter(m => m.isDelivered).length} label="Delivered" />
-        </div>
-
-        {/* ── Search + Filters ── */}
-        <div className="page-enter stagger-3" style={filterSection}>
-          <div className="search-wrap" style={{ marginBottom: '12px' }}>
-            <span className="search-icon">🔍</span>
-            <input
-              className="search-input"
-              placeholder="Search memories…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-          <div style={filterRow}>
-            {TYPE_FILTERS.map(f => (
-              <button key={f.v} className={`filter-chip${typeFilter === f.v ? ' active' : ''}`}
-                onClick={() => setTypeFilter(f.v)}>{f.label}</button>
-            ))}
-            <div style={{ width: '1px', background: 'var(--border)', margin: '0 4px' }} />
-            {STATUS_FILTERS.map(f => (
-              <button key={f.v} className={`filter-chip${statusFilter === f.v ? ' active' : ''}`}
-                onClick={() => setStatusFilter(f.v)}>{f.label}</button>
-            ))}
-          </div>
-        </div>
-
-        {/* ── Memories grid ── */}
-        <div style={sectionHeader}>
-          <h2 style={sectionTitle}>
-            Your Memories
-            {!loading && filtered.length !== memories.length && (
-              <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontFamily: 'var(--font-sans)', fontWeight: 400, marginLeft: '10px' }}>
-                {filtered.length} of {memories.length}
-              </span>
-            )}
-          </h2>
-          <button className="btn btn-primary hide-mobile" style={navBtn} onClick={() => navigate('/upload')}>+ Add</button>
-        </div>
-
-        {loading ? (
-          <div style={grid}>{[1,2,3,4].map(i => <SkeletonCard key={i} />)}</div>
-        ) : filtered.length === 0 ? (
-          <div className="card page-enter" style={emptyState}>
-            <span style={{ fontSize: '44px' }}>{memories.length === 0 ? '✉️' : '🔍'}</span>
-            <p style={{ color: 'var(--text-muted)', marginTop: '12px', fontSize: '15px' }}>
-              {memories.length === 0 ? 'No memories sealed yet.' : 'No memories match your search.'}
-            </p>
-            {memories.length === 0 && (
-              <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={() => navigate('/upload')}>
-                Seal your first memory →
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={grid}>
-            {filtered.map((m, i) => (
-              <div
-                key={m._id}
-                className={`card card-hover page-enter stagger-${Math.min(i + 1, 5)}`}
-                style={memCard}
-                onClick={() => setPreview(m)}
-              >
-                <div style={memIcon}>
-                  {m.type === 'video' ? '🎥' : m.type === 'letter' ? '✉️' : m.type === 'voice' ? '🎙️' : '🖼️'}
-                </div>
-                <div style={memTitle}>{m.title}</div>
-                <div style={memMeta}>{m.triggerType.replace(/_/g, ' ')}</div>
-                {m.type === 'letter' && m.textContent && (
-                  <p style={letterSnippet}>{m.textContent.slice(0, 65)}{m.textContent.length > 65 ? '…' : ''}</p>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-                  <span style={{ fontSize: '11px', color: m.isDelivered ? 'var(--success)' : 'var(--text-light)' }}>
-                    {m.isDelivered ? '✅ Delivered' : '🔒 Sealed'}
-                  </span>
-                  <button className="btn btn-danger"
-                    onClick={e => { e.stopPropagation(); setToDelete({ id: m._id, title: m.title }); }}>
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* ── Quick actions ── */}
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
-          <button className="btn btn-gold"  onClick={() => navigate('/nominees')}>👥 Manage Nominees</button>
-          <button className="btn btn-ghost" onClick={() => navigate('/insurance')}>🏦 Insurance Settings</button>
-        </div>
+      {/* Mobile top bar */}
+      <div className="hide-desktop" style={mobileTopBar}>
+        <button style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer' }}
+          onClick={() => setMobileNav(o => !o)}>☰</button>
+        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '17px', fontWeight: 600 }}>🔐 Legacy Locker</span>
+        <div />
       </div>
+
+      <main className="main-area">
+        <div style={pageContent}>
+
+          {/* ── Header ── */}
+          <div style={pageHeader}>
+            <div>
+              <h1 style={pageTitle}>{greeting}, {user?.name || 'there'} 👋</h1>
+              <p style={pageSubtitle}>Here are all your sealed memories</p>
+            </div>
+            <button className="btn btn-gold hide-mobile" onClick={() => navigate('/upload')}>
+              ➕ New Memory
+            </button>
+          </div>
+
+          {error && (
+            <div className="fade-enter" style={errorBanner}>
+              ⚠️ {error}
+              <button onClick={() => setError('')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: 'var(--text-muted)' }}>✕</button>
+            </div>
+          )}
+
+          {/* ── Stats ── */}
+          <div style={statsRow}>
+            <StatCard delay={1} icon="📦" value={loading ? '—' : memories.length} label="Total Memories" />
+            <StatCard delay={2} icon="🔒" value={loading ? '—' : memories.length - delivered} label="Sealed" sub="waiting to deliver" />
+            <StatCard delay={3} icon="✅" value={loading ? '—' : delivered} label="Delivered" sub="memories sent" />
+            <StatCard delay={4} icon="👥" value={loading ? '—' : nominees.length} label="Nominees"
+              sub={<span style={{ cursor: 'pointer', color: 'var(--brand-gold)' }} onClick={() => navigate('/nominees')}>manage →</span>} />
+          </div>
+
+          {/* ── Search + Filter ── */}
+          <div className="card page-enter stagger-3" style={{ padding: '16px 20px', marginBottom: '20px' }}>
+            <div className="search-wrap" style={{ marginBottom: '12px' }}>
+              <span className="search-icon">🔍</span>
+              <input className="search-input" placeholder="Search memories by title…"
+                value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {['all','letter','video','voice','photo'].map(f => (
+                <button key={f} className={`filter-chip${typeFilter === f ? ' active' : ''}`}
+                  onClick={() => setTypeFilter(f)}>
+                  {f === 'all' ? 'All Types' : f === 'letter' ? '✉️ Letters' : f === 'video' ? '🎥 Videos' : f === 'voice' ? '🎙️ Voice' : '🖼️ Photos'}
+                </button>
+              ))}
+              <div style={{ width: 1, background: 'var(--border)', margin: '0 2px' }} />
+              {[{v:'all',l:'Any status'},{v:'sealed',l:'🔒 Sealed'},{v:'delivered',l:'✅ Delivered'}].map(f => (
+                <button key={f.v} className={`filter-chip${statusFilter === f.v ? ' active' : ''}`}
+                  onClick={() => setStatusFilter(f.v)}>{f.l}</button>
+              ))}
+            </div>
+          </div>
+
+          {/* ── Memories ── */}
+          <div style={sectionHeader}>
+            <h2 style={sectionTitle}>
+              Memories
+              {!loading && filtered.length !== memories.length && (
+                <span style={{ fontSize: '13px', color: 'var(--text-muted)', fontFamily: 'var(--font-sans)', fontWeight: 400, marginLeft: '10px' }}>
+                  {filtered.length} of {memories.length}
+                </span>
+              )}
+            </h2>
+          </div>
+
+          {loading ? (
+            <div style={grid}>{[1,2,3,4].map(i => <SkeletonCard key={i} />)}</div>
+          ) : filtered.length === 0 ? (
+            <div className="card page-enter" style={emptyState}>
+              <div style={{ fontSize: '56px', marginBottom: '16px' }}>{memories.length === 0 ? '✉️' : '🔍'}</div>
+              <h3 style={{ fontSize: '20px', marginBottom: '8px' }}>{memories.length === 0 ? 'No memories yet' : 'No results found'}</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '14px', maxWidth: '320px', lineHeight: 1.6 }}>
+                {memories.length === 0
+                  ? 'Start by sealing your first memory — a letter, video, voice note, or photo.'
+                  : 'Try a different search or filter combination.'}
+              </p>
+              {memories.length === 0 && (
+                <button className="btn btn-gold" style={{ marginTop: '20px' }} onClick={() => navigate('/upload')}>
+                  ➕ Seal Your First Memory
+                </button>
+              )}
+            </div>
+          ) : (
+            <div style={grid}>
+              {filtered.map((m, i) => (
+                <MemoryCard key={m._id} memory={m} index={i}
+                  onPreview={setPreview} onDelete={setToDelete} />
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
 
       {toDelete && <DeleteModal title={toDelete.title} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />}
       {preview  && <PreviewModal memory={preview} onClose={() => setPreview(null)} />}
@@ -293,33 +349,48 @@ export default function Dashboard() {
   );
 }
 
-/* ── Styles ── */
-const nav         = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 24px', background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, zIndex: 100, boxShadow: 'var(--shadow-sm)', transition: 'background 0.3s' };
-const navLogo     = { fontFamily: 'var(--font-heading)', fontSize: '18px', fontWeight: 600, color: 'var(--brand-dark)' };
-const navRight    = { display: 'flex', gap: '8px', alignItems: 'center' };
-const navUser     = { fontSize: '13px', color: 'var(--text-muted)', marginRight: '4px' };
-const navBtn      = { fontSize: '13px', padding: '7px 13px' };
-const hamburger   = { background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: 'var(--brand-dark)' };
-const mobileDrawer = { background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: '14px 24px', display: 'flex', flexDirection: 'column', gap: '10px' };
-const content     = { padding: '24px 20px', maxWidth: '1000px', margin: '0 auto', width: '100%' };
-const errorBanner = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--warning-bg)', border: '1px solid var(--brand-gold)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: 'var(--warning-text)' };
-const statsRow    = { display: 'flex', gap: '14px', marginBottom: '24px', flexWrap: 'wrap' };
-const statCard    = { padding: '20px', flex: '1 1 100px', textAlign: 'center' };
-const statNum     = { fontFamily: 'var(--font-heading)', fontSize: '30px', color: 'var(--brand-gold)', lineHeight: 1 };
-const statLabel   = { fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' };
-const filterSection = { marginBottom: '24px' };
-const filterRow   = { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' };
+/* ── Sidebar styles ── */
+const logoWrap  = { padding: '24px 20px 20px', display: 'flex', alignItems: 'center', gap: '10px', borderBottom: '1px solid rgba(255,255,255,0.07)' };
+const logoIcon  = { fontSize: '22px' };
+const logoText  = { fontFamily: 'var(--font-heading)', fontSize: '16px', color: '#fff', fontWeight: 600 };
+const navSection= { fontSize: '10px', fontWeight: 700, color: 'rgba(255,255,255,0.25)', letterSpacing: '0.1em', padding: '16px 14px 8px', textTransform: 'uppercase' };
+const userRow   = { display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 10px', borderRadius: 'var(--radius-md)' };
+const avatar    = { width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg,#c9a84c,#e8c87a)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '15px', color: '#1a1208', flexShrink: 0 };
+const userName  = { fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.85)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const userPhone = { fontSize: '11px', color: 'rgba(255,255,255,0.35)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const logoutBtn = { marginLeft: 'auto', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: '18px', flexShrink: 0, padding: '4px' };
+
+/* ── Page styles ── */
+const mobileTopBar = { position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' };
+const pageContent  = { padding: '32px 32px', maxWidth: '1100px' };
+const pageHeader   = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '28px' };
+const pageTitle    = { fontSize: '28px', marginBottom: '4px' };
+const pageSubtitle = { color: 'var(--text-muted)', fontSize: '14px' };
+const errorBanner  = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--warning-bg)', border: '1px solid var(--brand-gold)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: 'var(--warning-text)' };
+
+/* ── Stats ── */
+const statsRow = { display: 'flex', gap: '14px', flexWrap: 'wrap', marginBottom: '24px' };
+const statCard = { padding: '20px 24px', flex: '1 1 140px', minWidth: '120px' };
+const statIcon = { fontSize: '24px', marginBottom: '10px' };
+const statValue= { fontFamily: 'var(--font-heading)', fontSize: '32px', color: 'var(--brand-gold)', lineHeight: 1, marginBottom: '4px' };
+const statLabel= { fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '2px' };
+const statSub  = { fontSize: '11px', color: 'var(--text-muted)' };
+
+/* ── Filter + Grid ── */
 const sectionHeader = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' };
-const sectionTitle  = { fontSize: '20px', margin: 0, color: 'var(--brand-dark)' };
-const grid        = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', gap: '14px', marginBottom: '28px' };
-const memCard     = { padding: '18px', cursor: 'pointer' };
-const memIcon     = { fontSize: '26px', marginBottom: '10px' };
-const memTitle    = { fontWeight: 600, fontSize: '14px', marginBottom: '4px', color: 'var(--brand-dark)', lineHeight: 1.3 };
-const memMeta     = { fontSize: '12px', color: 'var(--text-muted)', textTransform: 'capitalize' };
-const letterSnippet = { fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', lineHeight: 1.4, fontStyle: 'italic' };
-const emptyState  = { padding: '48px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' };
-const overlay     = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '24px', backdropFilter: 'blur(4px)' };
-const modalBox    = { background: 'var(--bg-card)', borderRadius: 'var(--radius-xl)', padding: '32px', maxWidth: '380px', width: '100%', textAlign: 'center', boxShadow: 'var(--shadow-lg)' };
-const badge       = { display: 'inline-block', fontSize: '11px', background: 'var(--brand-gold-light)', color: 'var(--brand-dark)', borderRadius: '20px', padding: '2px 10px', textTransform: 'capitalize' };
-const letterBox   = { background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '16px', marginBottom: '16px', maxHeight: '220px', overflowY: 'auto' };
-const metaChip    = { fontSize: '12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '20px', padding: '3px 10px', color: 'var(--text-muted)' };
+const sectionTitle  = { fontSize: '18px', margin: 0 };
+const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '14px', marginBottom: '32px' };
+
+/* ── Memory card ── */
+const memCard     = { padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px', cursor: 'pointer', minHeight: '180px' };
+const memIconWrap = { width: '48px', height: '48px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid', flexShrink: 0 };
+const memTitle    = { fontSize: '15px', fontWeight: 600, color: 'var(--brand-dark)', lineHeight: 1.3 };
+const memSnippet  = { fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, fontStyle: 'italic' };
+const memFooter   = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--border)' };
+
+/* ── Empty state ── */
+const emptyState = { padding: '64px 32px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' };
+
+/* ── Modals ── */
+const modalBox  = { padding: '32px', maxWidth: '380px', width: '100%', textAlign: 'center' };
+const letterBox = { background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '16px', marginBottom: '16px', maxHeight: '200px', overflowY: 'auto' };

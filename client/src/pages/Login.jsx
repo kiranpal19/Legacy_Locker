@@ -1,150 +1,216 @@
 import { useState, useRef, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { RecaptchaVerifier } from 'firebase/auth';
 import { auth } from '../firebase';
-import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
 export default function Login() {
-  const { sendOtp, verifyOtp } = useAuth();
+  const { sendOtp, verifyOtp, token } = useAuth();
   const navigate = useNavigate();
+  const recaptchaRef = useRef(null);
+  const verifierRef  = useRef(null);
 
-  const [step,    setStep]    = useState('phone');
-  const [phone,   setPhone]   = useState('');
-  const [otp,     setOtp]     = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error,   setError]   = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
+  const [number,      setNumber]      = useState('');
+  const [otp,         setOtp]         = useState('');
+  const [step,        setStep]        = useState('phone');
+  const [loading,     setLoading]     = useState(false);
+  const [error,       setError]       = useState('');
+  const [confirmation,setConfirmation]= useState(null);
 
-  const confirmationRef    = useRef(null);
-  const recaptchaVerifier  = useRef(null);
+  const countries = [
+    { code: '+91',  flag: '🇮🇳', name: 'India' },
+    { code: '+1',   flag: '🇺🇸', name: 'USA' },
+    { code: '+44',  flag: '🇬🇧', name: 'UK' },
+    { code: '+61',  flag: '🇦🇺', name: 'Australia' },
+    { code: '+971', flag: '🇦🇪', name: 'UAE' },
+    { code: '+65',  flag: '🇸🇬', name: 'Singapore' },
+    { code: '+60',  flag: '🇲🇾', name: 'Malaysia' },
+    { code: '+1',   flag: '🇨🇦', name: 'Canada' },
+    { code: '+49',  flag: '🇩🇪', name: 'Germany' },
+    { code: '+33',  flag: '🇫🇷', name: 'France' },
+    { code: '+81',  flag: '🇯🇵', name: 'Japan' },
+    { code: '+86',  flag: '🇨🇳', name: 'China' },
+    { code: '+7',   flag: '🇷🇺', name: 'Russia' },
+    { code: '+55',  flag: '🇧🇷', name: 'Brazil' },
+    { code: '+27',  flag: '🇿🇦', name: 'South Africa' },
+    { code: '+92',  flag: '🇵🇰', name: 'Pakistan' },
+    { code: '+880', flag: '🇧🇩', name: 'Bangladesh' },
+    { code: '+94',  flag: '🇱🇰', name: 'Sri Lanka' },
+    { code: '+977', flag: '🇳🇵', name: 'Nepal' },
+  ];
+
+  const fullPhone = `${countryCode}${number.replace(/^0+/, '')}`;
+
+  useEffect(() => { if (token) navigate('/dashboard'); }, [token]);
 
   useEffect(() => {
-    recaptchaVerifier.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-      size: 'invisible',
-    });
-    return () => {
-      if (recaptchaVerifier.current) {
-        recaptchaVerifier.current.clear();
-        recaptchaVerifier.current = null;
-      }
-    };
+    if (!verifierRef.current) {
+      verifierRef.current = new RecaptchaVerifier(auth, recaptchaRef.current, { size: 'invisible' });
+    }
+    return () => { verifierRef.current = null; };
   }, []);
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
-    setError('');
-    if (!phone.startsWith('+')) {
-      setError('Include country code, e.g. +919876543210');
-      return;
-    }
-    setLoading(true);
+    setError(''); setLoading(true);
     try {
-      confirmationRef.current = await sendOtp(phone, recaptchaVerifier.current);
+      const result = await sendOtp(fullPhone, verifierRef.current);
+      setConfirmation(result);
       setStep('otp');
     } catch (err) {
-      setError(err.message || 'Failed to send OTP.');
-    } finally {
-      setLoading(false);
-    }
+      setError(err.message || 'Failed to send OTP. Check the number and try again.');
+    } finally { setLoading(false); }
   };
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
+    setError(''); setLoading(true);
     try {
-      await verifyOtp(confirmationRef.current, otp);
+      await verifyOtp(confirmation, otp);
       navigate('/dashboard');
-    } catch (err) {
-      setError(err.message || 'Invalid OTP. Try again.');
-    } finally {
-      setLoading(false);
-    }
+    } catch {
+      setError('Incorrect OTP. Please try again.');
+    } finally { setLoading(false); }
   };
 
   return (
-    <div style={container}>
-      <div id="recaptcha-container" />
+    <div className="auth-layout">
 
-      <div style={card}>
-        {/* Logo */}
-        <div style={logoWrap}>
-          <span style={{ fontSize: '36px' }}>🔐</span>
-          <h1 style={logo}>Legacy Locker</h1>
-        </div>
-        <p style={sub}>Your emotional vault — secured forever</p>
+      {/* ── Left panel ── */}
+      <div className="auth-left">
+        <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: '360px' }}>
 
-        {/* Step indicator */}
-        <div style={steps}>
-          <div style={{ ...step_, ...(step === 'phone' ? stepActive : stepDone) }}>1</div>
-          <div style={stepLine} />
-          <div style={{ ...step_, ...(step === 'otp' ? stepActive : {}) }}>2</div>
-        </div>
-        <p style={stepLabel}>
-          {step === 'phone' ? 'Enter your phone number' : 'Enter the OTP sent to your phone'}
-        </p>
-
-        {error && <div style={errorBox}>{error}</div>}
-
-        {step === 'phone' ? (
-          <form onSubmit={handleSendOtp}>
-            <div style={inputWrap}>
-              <span style={inputIcon}>📱</span>
-              <input
-                style={input} type="tel"
-                placeholder="+91 98765 43210"
-                value={phone} onChange={e => setPhone(e.target.value)}
-                required autoFocus
-              />
-            </div>
-            <p style={hint}>Include country code (e.g. +91 for India)</p>
-            <button className="btn btn-primary" type="submit" disabled={loading}
-              style={{ width: '100%', padding: '14px', fontSize: '15px' }}>
-              {loading ? 'Sending OTP…' : 'Send OTP →'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyOtp}>
-            <div style={inputWrap}>
-              <span style={inputIcon}>🔑</span>
-              <input
-                style={{ ...input, letterSpacing: '0.3em', textAlign: 'center', fontSize: '20px' }}
-                type="text" inputMode="numeric" placeholder="——————"
-                maxLength={6} value={otp}
-                onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
-                required autoFocus
-              />
-            </div>
-            <p style={hint}>
-              Sent to {phone} —{' '}
-              <span style={resend} onClick={() => { setStep('phone'); setOtp(''); setError(''); }}>
-                Change number
-              </span>
+          {/* Logo */}
+          <div style={{ marginBottom: '40px' }}>
+            <div style={lockIcon}>🔐</div>
+            <h1 style={brandName}>Legacy Locker</h1>
+            <p style={brandTagline}>
+              For the words you never got<br />the chance to say.
             </p>
-            <button className="btn btn-primary" type="submit" disabled={loading || otp.length < 6}
-              style={{ width: '100%', padding: '14px', fontSize: '15px' }}>
-              {loading ? 'Verifying…' : '🔓 Enter Your Vault'}
-            </button>
-          </form>
-        )}
+          </div>
+
+          {/* Emotional hooks */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '40px' }}>
+            {[
+              { icon: '💌', line: 'A letter your daughter will read on her wedding day.' },
+              { icon: '🎙️', line: 'Your voice, heard by someone who misses it.' },
+              { icon: '📸', line: 'A photo that says everything you meant to say.' },
+            ].map(f => (
+              <div key={f.line} style={featureRow}>
+                <div style={featureIcon}>{f.icon}</div>
+                <div style={featureDesc}>{f.line}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Quote */}
+          <div style={quoteBox}>
+            <p style={quoteText}>"Some things are too important to leave unsaid."</p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Right panel ── */}
+      <div className="auth-right">
+        <div style={formWrap} className="page-enter">
+
+          <div style={{ marginBottom: '36px' }}>
+            <h2 style={{ fontSize: '28px', marginBottom: '8px', color: 'var(--brand-dark)' }}>
+              {step === 'phone' ? 'Welcome back 👋' : 'Enter your OTP'}
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.6 }}>
+              {step === 'phone'
+                ? 'Sign in with your phone number — no password needed.'
+                : `We sent a 6-digit code to ${fullPhone}. Check your messages.`
+              }
+            </p>
+          </div>
+
+          {error && (
+            <div style={errorBox} className="fade-enter">⚠️ {error}</div>
+          )}
+
+          {step === 'phone' ? (
+            <form onSubmit={handleSendOtp}>
+              <label className="label">Phone Number</label>
+              {/* Country code + number input */}
+              <div style={phoneRow}>
+                <select
+                  style={countrySelect}
+                  value={countryCode}
+                  onChange={e => setCountryCode(e.target.value)}
+                >
+                  {countries.map((c, i) => (
+                    <option key={i} value={c.code}>
+                      {c.flag} {c.code} {c.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  style={numberInput}
+                  type="tel"
+                  placeholder="98765 43210"
+                  value={number}
+                  onChange={e => setNumber(e.target.value.replace(/\D/g, ''))}
+                  required
+                />
+              </div>
+              <button className="btn btn-gold btn-full" type="submit" disabled={loading} style={{ marginTop: '20px' }}>
+                {loading ? 'Sending OTP…' : 'Send OTP'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp}>
+              <label className="label">6-Digit OTP</label>
+              <input
+                className="input"
+                style={{ marginBottom: '20px', fontSize: '22px', letterSpacing: '10px', textAlign: 'center', fontWeight: 700 }}
+                type="text"
+                inputMode="numeric"
+                placeholder="• • • • • •"
+                maxLength={6}
+                value={otp}
+                onChange={e => setOtp(e.target.value.replace(/\D/g,''))}
+                required
+                autoFocus
+              />
+              <button className="btn btn-gold btn-full" type="submit" disabled={loading}>
+                {loading ? 'Verifying…' : 'Verify and Sign In'}
+              </button>
+              <button
+                type="button"
+                style={backLink}
+                onClick={() => { setStep('phone'); setOtp(''); setError(''); }}
+              >
+                Change number
+              </button>
+            </form>
+          )}
+
+          <div ref={recaptchaRef} />
+
+          <p style={footerNote}>
+            By signing in, your memories stay sealed until you choose to deliver them.
+          </p>
+        </div>
       </div>
     </div>
   );
 }
 
-const container = { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, var(--bg) 0%, #f0e8d8 100%)', padding: '24px' };
-const card      = { background: 'var(--bg-card)', padding: '48px 40px', borderRadius: 'var(--radius-xl)', boxShadow: 'var(--shadow-lg)', width: '100%', maxWidth: '420px' };
-const logoWrap  = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', marginBottom: '8px' };
-const logo      = { fontFamily: 'var(--font-heading)', fontSize: '26px', color: 'var(--brand-dark)', margin: 0 };
-const sub       = { color: 'var(--text-muted)', textAlign: 'center', marginBottom: '28px', fontSize: '14px' };
-const steps     = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '8px' };
-const step_     = { width: '28px', height: '28px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 600, background: '#eee', color: '#999', transition: 'all 0.3s' };
-const stepActive = { background: 'var(--brand-dark)', color: 'white' };
-const stepDone   = { background: 'var(--brand-gold)', color: 'white' };
-const stepLine  = { width: '40px', height: '2px', background: '#eee', borderRadius: '2px' };
-const stepLabel = { textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px' };
-const errorBox  = { background: '#fff0f0', color: '#c0392b', border: '1px solid #f5c6cb', borderRadius: 'var(--radius-md)', padding: '10px 14px', fontSize: '13px', marginBottom: '16px' };
-const inputWrap = { display: 'flex', alignItems: 'center', border: '1.5px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0 14px', marginBottom: '8px' };
-const inputIcon = { fontSize: '18px', marginRight: '8px' };
-const input     = { flex: 1, border: 'none', outline: 'none', padding: '13px 0', fontSize: '15px', background: 'transparent', fontFamily: 'inherit' };
-const hint      = { fontSize: '12px', color: 'var(--text-light)', marginBottom: '20px', paddingLeft: '2px' };
-const resend    = { color: 'var(--brand-gold)', cursor: 'pointer', textDecoration: 'underline' };
+const lockIcon    = { fontSize: '52px', marginBottom: '16px' };
+const brandName   = { fontFamily: 'var(--font-heading)', fontSize: '32px', color: '#fff', marginBottom: '12px', letterSpacing: '-0.02em' };
+const brandTagline= { fontSize: '17px', color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 };
+const featureRow  = { display: 'flex', gap: '14px', alignItems: 'flex-start' };
+const featureIcon = { fontSize: '22px', marginTop: '2px', flexShrink: 0 };
+const featureDesc = { fontSize: '15px', color: 'rgba(255,255,255,0.65)', lineHeight: 1.6, fontStyle: 'italic' };
+const quoteBox    = { borderLeft: '2px solid rgba(201,168,76,0.5)', paddingLeft: '16px' };
+const quoteText   = { fontSize: '13px', color: 'rgba(255,255,255,0.35)', lineHeight: 1.7, fontStyle: 'italic' };
+const formWrap     = { width: '100%', maxWidth: '400px' };
+const errorBox     = { background: '#fff0f0', border: '1px solid #fdc5c5', color: '#c0392b', padding: '12px 16px', borderRadius: 'var(--radius-md)', marginBottom: '20px', fontSize: '13px', lineHeight: 1.5 };
+const backLink     = { display: 'block', textAlign: 'center', marginTop: '16px', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '13px', width: '100%', padding: '8px', textDecoration: 'underline' };
+const footerNote   = { marginTop: '32px', fontSize: '12px', color: 'var(--text-light)', textAlign: 'center', lineHeight: 1.6 };
+const phoneRow     = { display: 'flex', gap: '0', borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1.5px solid var(--border)', background: 'var(--bg)', transition: 'border-color 0.2s, box-shadow 0.2s' };
+const countrySelect= { flexShrink: 0, width: '148px', padding: '12px 10px', border: 'none', borderRight: '1.5px solid var(--border)', background: 'var(--bg-hover)', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--text)', outline: 'none', cursor: 'pointer', appearance: 'none', WebkitAppearance: 'none' };
+const numberInput  = { flex: 1, padding: '12px 14px', border: 'none', background: 'transparent', fontFamily: 'var(--font-sans)', fontSize: '15px', color: 'var(--text)', outline: 'none' };

@@ -17,7 +17,7 @@ router.post('/webhook', async (req, res) => {
 
     // Validate webhook secret — uses its own dedicated secret
     if (!process.env.WEBHOOK_SECRET || secret !== process.env.WEBHOOK_SECRET) {
-      return res.status(401).json({ message: 'Unauthorized' });
+      return res.status(403).json({ message: 'Forbidden: invalid webhook secret' });
     }
 
     if (event === 'CLAIM_SETTLED') {
@@ -77,8 +77,11 @@ router.get('/status', verifyToken, async (req, res) => {
   }
 });
 
-// POST /api/insurance/test-trigger — manually test delivery (dev only)
+// POST /api/insurance/test-trigger — manually test delivery (dev/demo only)
 router.post('/test-trigger', verifyToken, async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({ message: 'Not available in production' });
+  }
   try {
     await deliverAllOnDeath(req.user.userId);
     res.json({ message: 'Test delivery triggered' });
